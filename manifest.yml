@@ -1,0 +1,188 @@
+modules:
+  jira:issuePanel:
+    - key: approveflow-issue-panel
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: ApproveFlow Readiness
+      icon: resource:assets;approveflow-icon.svg
+
+  jira:globalPage:
+    - key: approveflow-ops-dashboard
+      resource: global-page
+      resolver:
+        function: resolver
+      render: native
+      title: ApproveFlow Operations
+      icon: resource:assets;approveflow-icon.svg
+
+  rovo:agent:
+    - key: approveflow-agent
+      name: ApproveFlow Reviewer
+      description: AI reviewer for software, vendor, contractor, and budget requests in Jira and Confluence.
+      prompt: You are ApproveFlow Reviewer, a procurement, finance, legal, and operations assistant for Jira and Confluence. Evaluate purchase and tool requests for readiness, check for duplicate tools, look up Confluence procurement policies, list blocked approvals, and post checklist comments when asked.
+      conversationStarters:
+        - Check readiness of this procurement request
+        - Find duplicate software or vendor requests
+        - Look up our Confluence procurement policy
+        - List blocked approvals across Jira
+      actions:
+        - check-request-readiness
+        - find-duplicate-requests
+        - lookup-procurement-policy
+        - post-readiness-comment
+        - list-blocked-approvals
+
+  rovo:skill:
+    - key: approveflow-review-skill
+      source:
+        dir: src/skills/approveflow-review
+      dependencies:
+        tools:
+          - check-request-readiness
+          - find-duplicate-requests
+          - lookup-procurement-policy
+          - post-readiness-comment
+          - list-blocked-approvals
+
+  rovo:mcp:
+    - key: approveflow-mcp
+      name: ApproveFlow MCP
+      tools:
+        - check-request-readiness
+        - find-duplicate-requests
+        - lookup-procurement-policy
+        - post-readiness-comment
+        - list-blocked-approvals
+
+  action:
+    - key: check-request-readiness
+      name: Check Request Readiness
+      function: checkReadinessFn
+      actionVerb: GET
+      description: Evaluates a Jira software, vendor, contractor, or budget request ticket for completeness, duplicate tool overlap, Confluence policy compliance, and a Green/Yellow/Red readiness score.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to evaluate (for example, PROC-12).
+
+    - key: find-duplicate-requests
+      name: Find Duplicate Tool Requests
+      function: findDuplicatesFn
+      actionVerb: GET
+      description: Searches Jira issues for duplicate or category-overlapping software, vendor, or tool requests to prevent redundant SaaS spend.
+      inputs:
+        vendorOrTool:
+          title: Vendor or Tool Name
+          type: string
+          required: true
+          description: The vendor, contractor, or software tool name to check (for example, Figma, Cursor, Slack).
+        excludeIssueKey:
+          title: Exclude Issue Key
+          type: string
+          required: false
+          description: Optional Jira issue key to exclude from duplicate matches.
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: Optional Jira project key to scope the search.
+
+    - key: lookup-procurement-policy
+      name: Lookup Procurement Policy
+      function: lookupPolicyFn
+      actionVerb: GET
+      description: Reads Confluence pages for software, vendor, security, and budget approval policies and returns spend tiers and required approvers.
+      inputs:
+        topic:
+          title: Policy Topic
+          type: string
+          required: false
+          description: Optional keyword such as security, software, vendor, or budget.
+
+    - key: post-readiness-comment
+      name: Post Readiness Checklist Comment
+      function: postCommentFn
+      actionVerb: CREATE
+      description: Evaluates a Jira request and posts a structured ApproveFlow readiness checklist comment with score, missing details, and duplicate alerts.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key where the review comment should be posted.
+        reviewerNote:
+          title: Reviewer Note
+          type: string
+          required: false
+          description: Optional custom reviewer note appended to the structured checklist comment.
+
+    - key: list-blocked-approvals
+      name: List Blocked Approvals
+      function: listBlockedFn
+      actionVerb: GET
+      description: Scans open software, vendor, and budget requests across Jira and returns readiness KPIs, blocked/incomplete items, and duplicate spend alerts.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: Optional Jira project key filter.
+        statusFilter:
+          title: Readiness Status Filter
+          type: string
+          required: false
+          description: "Optional readiness filter: ALL, RED, YELLOW, or GREEN."
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: checkReadinessFn
+      handler: index.checkRequestReadinessAction
+    - key: findDuplicatesFn
+      handler: index.findDuplicateRequestsAction
+    - key: lookupPolicyFn
+      handler: index.lookupProcurementPolicyAction
+    - key: postCommentFn
+      handler: index.postReadinessCommentAction
+    - key: listBlockedFn
+      handler: index.listBlockedApprovalsAction
+
+resources:
+  - key: issue-panel
+    path: src/frontend/index.jsx
+  - key: global-page
+    path: src/frontend/dashboard.jsx
+  - key: assets
+    path: assets
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/50c1f07f-df25-4e2e-b6e1-4e7d4945de2a
+  # Note: When upgrading @forge/cli beyond 16.0.0 (@forge/manifest > 13.9.1) before Jan 5, 2027,
+  # add the app.rovo metadata block below for enhanced Rovo/MCP capability discovery:
+  # rovo:
+  #   tag: "approve"
+  #   name: "ApproveFlow"
+  #   description: "Smart software, vendor, and budget readiness reviewer for Jira and Confluence."
+  #   keywords:
+  #     - procurement
+  #     - approval
+  #     - vendor
+  #     - budget
